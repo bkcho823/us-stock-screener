@@ -531,7 +531,62 @@ def render_layer4_tab_results(df_scored: pd.DataFrame, summary_meta: Dict[str, A
         st.info("ℹ️ No stocks match your Layer 4 Action Status filter. Try switching 'Action Status' to ALL or loosening Buy Zone / On-Deck sliders above.")
         return
 
-    # Chart Wall & Indicator Control Bar (ONLY in Layer 4 Tab)
+    # 1. Layer 4 Data Table ON TOP
+    t4_state = st.session_state.get("l4_df_widget")
+    if t4_state and isinstance(t4_state, dict):
+        cur_sel4 = t4_state.get("selection", {}).get("rows", [])
+        if cur_sel4 and cur_sel4 != st.session_state.get("last_l4_sel", []):
+            st.session_state["last_l4_sel"] = cur_sel4
+            if 0 <= cur_sel4[0] < len(df_sub):
+                st.session_state["active_l4_row_idx"] = int(cur_sel4[0])
+
+    active_l4_idx = int(st.session_state.get("active_l4_row_idx", 0))
+    active_l4_idx = max(0, min(active_l4_idx, len(df_sub) - 1))
+    st.session_state["active_l4_row_idx"] = active_l4_idx
+    selected_l4_ticker = str(df_sub.iloc[active_l4_idx]["ticker"])
+
+    cur_mode_state = str(st.session_state.get("l4_chart_display_mode", "🖼️"))
+    show_row_highlight = not cur_mode_state.startswith("🖼️")
+
+    cols = [
+        c for c in [
+            "ticker", "company_name", "action_status_badge", "pivot_price", "pivot_type",
+            "dist_to_pivot_pct", "vol_expansion_pct", "close", "vcp_score", "vcp_badge",
+            "last_contraction_pct", "vol_dryup_pct", "adr_20_pct", "composite_score", "rs_percentile", "tv_url"
+        ] if c in df_sub.columns
+    ]
+    styler_t4 = _style_table_with_active_row(df_sub, selected_l4_ticker if show_row_highlight else "", cols)
+    st.dataframe(
+        styler_t4,
+        key="l4_df_widget",
+        use_container_width=True,
+        height=260,
+        hide_index=True,
+        on_select="rerun",
+        selection_mode="single-row",
+        column_config={
+            "ticker": st.column_config.TextColumn(f"Symbol ({len(df_sub)})", width="small"),
+            "company_name": st.column_config.TextColumn("Company", width="medium"),
+            "action_status_badge": st.column_config.TextColumn("Entry Trigger Status", width="medium"),
+            "pivot_price": st.column_config.NumberColumn("Pivot ($)", format="$%.2f"),
+            "pivot_type": st.column_config.TextColumn("Pivot Basis", width="small"),
+            "dist_to_pivot_pct": st.column_config.NumberColumn("Dist to Pivot", format="%+.2f%%"),
+            "vol_expansion_pct": st.column_config.NumberColumn("Vol Surge %", format="%.0f%%"),
+            "close": st.column_config.NumberColumn("Close ($)", format="$%.2f"),
+            "vcp_score": st.column_config.ProgressColumn("VCP Score", format="%d", min_value=0, max_value=100),
+            "vcp_badge": st.column_config.TextColumn("VCP Structure", width="medium"),
+            "last_contraction_pct": st.column_config.NumberColumn("10D Tight %", format="%.1f%%"),
+            "vol_dryup_pct": st.column_config.NumberColumn("5D Dry %", format="%.0f%%"),
+            "adr_20_pct": st.column_config.NumberColumn("ADR %", format="%.1f%%"),
+            "composite_score": st.column_config.NumberColumn("L2 Score", format="%.1f", width="small"),
+            "rs_percentile": st.column_config.ProgressColumn("Stock RS", format="%d", min_value=1, max_value=99),
+            "tv_url": st.column_config.LinkColumn("BKCHO Chart", display_text="Open in TV ↗"),
+        },
+    )
+
+    st.markdown("---")
+
+    # 2. Chart Wall Control Bar & TradingView Multi-Chart Wall BELOW the Table
     if "tv_wall_studies" not in st.session_state:
         st.session_state["tv_wall_studies"] = {
             "sma10": True,
@@ -600,8 +655,6 @@ def render_layer4_tab_results(df_scored: pd.DataFrame, summary_meta: Dict[str, A
             study_flags["bb"] = st.checkbox("Bollinger Bands", value=study_flags.get("bb", False), key="l4_tv_st_bb")
 
     is_wall_mode = chart_mode.startswith("🖼️")
-
-    # In Multi-Chart Wall mode: display ALL Layer 4 TradingView charts directly ABOVE the list!
     if is_wall_mode:
         render_tradingview_chart_wall(
             df_view=df_sub,
@@ -611,60 +664,7 @@ def render_layer4_tab_results(df_scored: pd.DataFrame, summary_meta: Dict[str, A
             study_flags=study_flags,
             as_of_date=str(sp500_bm.get("as_of_date", "")),
         )
-        st.markdown(f"##### 📋 **Layer 4 完整突破訊號列表（共 {len(df_sub)} 檔）**")
-
-    # Synchronize row selection for Layer 4 table / single-stock mode
-    t4_state = st.session_state.get("l4_df_widget")
-    if t4_state and isinstance(t4_state, dict):
-        cur_sel4 = t4_state.get("selection", {}).get("rows", [])
-        if cur_sel4 and cur_sel4 != st.session_state.get("last_l4_sel", []):
-            st.session_state["last_l4_sel"] = cur_sel4
-            if 0 <= cur_sel4[0] < len(df_sub):
-                st.session_state["active_l4_row_idx"] = int(cur_sel4[0])
-
-    active_l4_idx = int(st.session_state.get("active_l4_row_idx", 0))
-    active_l4_idx = max(0, min(active_l4_idx, len(df_sub) - 1))
-    st.session_state["active_l4_row_idx"] = active_l4_idx
-    selected_l4_ticker = str(df_sub.iloc[active_l4_idx]["ticker"])
-
-    cols = [
-        c for c in [
-            "ticker", "company_name", "action_status_badge", "pivot_price", "pivot_type",
-            "dist_to_pivot_pct", "vol_expansion_pct", "close", "vcp_score", "vcp_badge",
-            "last_contraction_pct", "vol_dryup_pct", "adr_20_pct", "composite_score", "rs_percentile", "tv_url"
-        ] if c in df_sub.columns
-    ]
-    styler_t4 = _style_table_with_active_row(df_sub, selected_l4_ticker if not is_wall_mode else "", cols)
-    st.dataframe(
-        styler_t4,
-        key="l4_df_widget",
-        use_container_width=True,
-        height=280 if is_wall_mode else 240,
-        hide_index=True,
-        on_select="rerun",
-        selection_mode="single-row",
-        column_config={
-            "ticker": st.column_config.TextColumn(f"Symbol ({len(df_sub)})", width="small"),
-            "company_name": st.column_config.TextColumn("Company", width="medium"),
-            "action_status_badge": st.column_config.TextColumn("Entry Trigger Status", width="medium"),
-            "pivot_price": st.column_config.NumberColumn("Pivot ($)", format="$%.2f"),
-            "pivot_type": st.column_config.TextColumn("Pivot Basis", width="small"),
-            "dist_to_pivot_pct": st.column_config.NumberColumn("Dist to Pivot", format="%+.2f%%"),
-            "vol_expansion_pct": st.column_config.NumberColumn("Vol Surge %", format="%.0f%%"),
-            "close": st.column_config.NumberColumn("Close ($)", format="$%.2f"),
-            "vcp_score": st.column_config.ProgressColumn("VCP Score", format="%d", min_value=0, max_value=100),
-            "vcp_badge": st.column_config.TextColumn("VCP Structure", width="medium"),
-            "last_contraction_pct": st.column_config.NumberColumn("10D Tight %", format="%.1f%%"),
-            "vol_dryup_pct": st.column_config.NumberColumn("5D Dry %", format="%.0f%%"),
-            "adr_20_pct": st.column_config.NumberColumn("ADR %", format="%.1f%%"),
-            "composite_score": st.column_config.NumberColumn("L2 Score", format="%.1f", width="small"),
-            "rs_percentile": st.column_config.ProgressColumn("Stock RS", format="%d", min_value=1, max_value=99),
-            "tv_url": st.column_config.LinkColumn("BKCHO Chart", display_text="Open in TV ↗"),
-        },
-    )
-
-    if not is_wall_mode:
-        st.markdown("---")
+    else:
         render_tradingview_cockpit(
             df_sub,
             interval=tv_interval,
