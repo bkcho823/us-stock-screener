@@ -9,6 +9,7 @@ Architecture: Clean 4-Tier Modular Design + Multi-Tab Layer Pipeline
 from __future__ import annotations
 
 import copy
+import importlib
 import sys
 from pathlib import Path
 
@@ -19,6 +20,27 @@ if str(_ROOT) not in sys.path:
 
 import streamlit as st
 
+import src.ui.tradingview_cockpit as _tv_mod
+import src.ui.watchlist_grid as _wg_mod
+
+
+def _reload_if_changed(mod) -> None:
+    """Safely reloads a UI module in-place only when its file mtime changed (no sys.modules.pop)."""
+    mod_file = getattr(mod, "__file__", None)
+    if not mod_file:
+        return
+    try:
+        mtime = Path(mod_file).stat().st_mtime
+    except OSError:
+        return
+    if getattr(mod, "_loaded_mtime", None) != mtime:
+        importlib.reload(mod)
+        setattr(mod, "_loaded_mtime", mtime)
+
+
+_reload_if_changed(_tv_mod)
+_reload_if_changed(_wg_mod)
+
 from src.layers import run_screening_pipeline
 from src.ui import (
     apply_custom_theme,
@@ -26,12 +48,6 @@ from src.ui import (
     ensure_market_data_loaded,
     render_top_header,
     render_bottleneck_strip,
-    render_layer0_tab_results,
-    render_layer1_tab_results,
-    render_layer2_tab_results,
-    render_layer3_tab_results_with_chart,
-    render_layer4_tab_results,
-    render_layer5_tab_results,
 )
 from src.ui.pills.layer0_pills import render_layer0_pills
 from src.ui.pills.layer1_pills import render_layer1_pills
@@ -94,7 +110,7 @@ def main() -> None:
         if st.session_state["layer0_cfg"] != snap_l0:
             result = _execute_pipeline(df_universe, sp500_bm)
         st.markdown("---")
-        render_layer0_tab_results(result.df_scored, result.summary_meta, sp500_bm)
+        _wg_mod.render_layer0_tab_results(result.df_scored, result.summary_meta, sp500_bm)
 
     # --- TAB 1: Layer 1 (11-Rule Trend Pills + Bottleneck Strip + Layer 1 Result Table) ---
     with tab_l1:
@@ -104,7 +120,7 @@ def main() -> None:
             result = _execute_pipeline(df_universe, sp500_bm)
         render_bottleneck_strip(result.summary_meta)
         st.markdown("---")
-        render_layer1_tab_results(result.df_scored, result.summary_meta, sp500_bm)
+        _wg_mod.render_layer1_tab_results(result.df_scored, result.summary_meta, sp500_bm)
 
     # --- TAB 2: Layer 2 (Industry & CAN SLIM Fundamental Pills + Layer 2 Result Table) ---
     with tab_l2:
@@ -113,25 +129,25 @@ def main() -> None:
         if st.session_state["layer2_cfg"] != snap_l2:
             result = _execute_pipeline(df_universe, sp500_bm)
         st.markdown("---")
-        render_layer2_tab_results(result.df_scored, result.summary_meta, sp500_bm)
+        _wg_mod.render_layer2_tab_results(result.df_scored, result.summary_meta, sp500_bm)
 
-    # --- TAB 3: Layer 3 (VCP & EMA Structure Pills + VCP Result Table + Grouped TradingView Chart Cockpit) ---
+    # --- TAB 3: Layer 3 (VCP & EMA Structure Pills + VCP Result Table + Single TradingView Chart Cockpit) ---
     with tab_l3:
         snap_l3 = copy.deepcopy(st.session_state["layer3_cfg"])
         render_layer3_pills(st.session_state["layer3_cfg"], result.l3_meta)
         if st.session_state["layer3_cfg"] != snap_l3:
             result = _execute_pipeline(df_universe, sp500_bm)
         st.markdown("---")
-        render_layer3_tab_results_with_chart(result.df_scored, result.summary_meta, sp500_bm)
+        _wg_mod.render_layer3_tab_results_with_chart(result.df_scored, result.summary_meta, sp500_bm)
 
-    # --- TAB 4: Layer 4 (Actionable Breakout Entry Trigger Pills + Layer 4 Result Table) ---
+    # --- TAB 4: Layer 4 (Actionable Breakout Entry Trigger Pills + TradingView Multi-Chart Wall + Layer 4 Result Table) ---
     with tab_l4:
         snap_l4 = copy.deepcopy(st.session_state["layer4_cfg"])
         render_layer4_pills(st.session_state["layer4_cfg"], result.l4_meta)
         if st.session_state["layer4_cfg"] != snap_l4:
             result = _execute_pipeline(df_universe, sp500_bm)
         st.markdown("---")
-        render_layer4_tab_results(result.df_scored, result.summary_meta, sp500_bm)
+        _wg_mod.render_layer4_tab_results(result.df_scored, result.summary_meta, sp500_bm)
 
     # --- TAB 5: Layer 5 (Risk Management & Position Sizing Pills + Layer 5 Order Sheet Result Table) ---
     with tab_l5:
@@ -140,7 +156,7 @@ def main() -> None:
         if st.session_state["layer5_cfg"] != snap_l5:
             result = _execute_pipeline(df_universe, sp500_bm)
         st.markdown("---")
-        render_layer5_tab_results(result.df_scored, result.summary_meta, sp500_bm)
+        _wg_mod.render_layer5_tab_results(result.df_scored, result.summary_meta, sp500_bm)
 
 
 if __name__ == "__main__":

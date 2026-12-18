@@ -432,22 +432,48 @@ def render_tradingview_chart_wall(
           drainQueue();
         }}
 
+        function checkVisibleSlots() {{
+          if (!scroller || scroller.clientWidth === 0 || scroller.clientHeight === 0) {{
+            return false;
+          }}
+          const sRect = scroller.getBoundingClientRect();
+          const lookahead = 460;
+          const slots = document.querySelectorAll(".tv-chart-slot");
+          slots.forEach(function(slot) {{
+            const idx = parseInt(slot.getAttribute("data-idx"), 10);
+            if (isNaN(idx) || loadedSet.has(idx) || queuedSet.has(idx)) return;
+            const r = slot.getBoundingClientRect();
+            if (r.bottom >= sRect.top - 120 && r.top <= sRect.bottom + lookahead) {{
+              enqueue(idx);
+            }}
+          }});
+          return true;
+        }}
+
         function startObserver() {{
           if (typeof TradingView === "undefined") {{
             setTimeout(startObserver, 150);
             return;
           }}
-          // Immediately prime the first visible batch (first 2 rows)
-          const primeCount = Math.min(total, {cols_per_row * 2});
-          for (let i = 0; i < primeCount; i++) {{
-            enqueue(i);
+
+          // Scroll listener guarantees newly visible rows always load smoothly
+          if (scroller) {{
+            scroller.addEventListener("scroll", checkVisibleSlots, {{ passive: true }});
           }}
 
-          if ("IntersectionObserver" in window) {{
+          // ResizeObserver triggers immediately when user switches from another Streamlit tab to Layer 4
+          if ("ResizeObserver" in window && scroller) {{
+            const ro = new ResizeObserver(function() {{
+              checkVisibleSlots();
+            }});
+            ro.observe(scroller);
+          }}
+
+          if ("IntersectionObserver" in window && scroller) {{
             const obs = new IntersectionObserver(
               function(entries) {{
                 entries.forEach(function(entry) {{
-                  if (entry.isIntersecting) {{
+                  if (entry.isIntersecting && scroller.clientWidth > 0) {{
                     const idx = parseInt(entry.target.getAttribute("data-idx"), 10);
                     if (!isNaN(idx)) {{
                       enqueue(idx);
@@ -461,11 +487,10 @@ def render_tradingview_chart_wall(
             document.querySelectorAll(".tv-chart-slot").forEach(function(slot) {{
               obs.observe(slot);
             }});
-          }} else {{
-            for (let i = primeCount; i < total; i++) {{
-              enqueue(i);
-            }}
           }}
+
+          // Initial visibility check (works immediately if Layer 4 is active, or waits for ResizeObserver)
+          checkVisibleSlots();
         }}
 
         startObserver();
