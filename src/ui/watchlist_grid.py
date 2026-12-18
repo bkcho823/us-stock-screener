@@ -408,89 +408,7 @@ def render_layer3_tab_results_with_chart(
         )
         return
 
-    # Chart Wall & Indicator Control Bar (ONLY in Layer 3 Tab)
-    if "tv_wall_studies" not in st.session_state:
-        st.session_state["tv_wall_studies"] = {
-            "sma10": True,
-            "ema21": True,
-            "sma50": True,
-            "sma150": True,
-            "sma200": True,
-            "rsi": False,
-            "macd": False,
-            "bb": False,
-        }
-    study_flags = st.session_state["tv_wall_studies"]
-
-    ctrl_c1, ctrl_c2, ctrl_c3, ctrl_c4, ctrl_c5 = st.columns([2.2, 1.0, 0.85, 0.9, 1.05])
-    with ctrl_c1:
-        chart_mode = st.radio(
-            "Layer 3 Chart Mode",
-            options=[
-                f"🖼️ 多圖表牆 (同頁顯示全部 {len(df_sub)} 檔)",
-                "📈 單股放大精看 + 新聞",
-            ],
-            horizontal=True,
-            key="l3_chart_display_mode",
-            label_visibility="collapsed",
-        )
-    with ctrl_c2:
-        cols_choice = st.radio(
-            "Charts Per Row",
-            options=["2 張/排", "3 張/排"],
-            horizontal=True,
-            key="l3_wall_cols_per_row",
-            label_visibility="collapsed",
-            disabled=not chart_mode.startswith("🖼️"),
-        )
-        cols_per_row = 3 if cols_choice.startswith("3") else 2
-    with ctrl_c3:
-        interval_lbl = st.selectbox(
-            "Chart Interval",
-            options=["日線 (D)", "週線 (W)"],
-            index=0,
-            key="l3_wall_interval",
-            label_visibility="collapsed",
-        )
-        tv_interval = "W" if "(W)" in interval_lbl else "D"
-    with ctrl_c4:
-        height_lbl = st.selectbox(
-            "Chart Height",
-            options=["高 340px", "高 380px", "高 440px"],
-            index=1,
-            key="l3_wall_height",
-            label_visibility="collapsed",
-            disabled=not chart_mode.startswith("🖼️"),
-        )
-        chart_height = int(height_lbl.replace("高 ", "").replace("px", ""))
-    with ctrl_c5:
-        with st.popover("⚙️ 內嵌圖表指標", use_container_width=True):
-            st.markdown("**TradingView 內嵌圖表指標設定**")
-            st.caption("同步套用至多圖表牆與單股圖表（點各圖右上角 `BKCHO ↗` 可開您完整的私人客製版面）。")
-            study_flags["sma10"] = st.checkbox("SMA 10", value=study_flags.get("sma10", True), key="tv_st_sma10")
-            study_flags["ema21"] = st.checkbox("EMA 21 (JLaw)", value=study_flags.get("ema21", True), key="tv_st_ema21")
-            study_flags["sma50"] = st.checkbox("SMA 50", value=study_flags.get("sma50", True), key="tv_st_sma50")
-            study_flags["sma150"] = st.checkbox("SMA 150 (Minervini)", value=study_flags.get("sma150", True), key="tv_st_sma150")
-            study_flags["sma200"] = st.checkbox("SMA 200 (Minervini)", value=study_flags.get("sma200", True), key="tv_st_sma200")
-            study_flags["rsi"] = st.checkbox("RSI (14)", value=study_flags.get("rsi", False), key="tv_st_rsi")
-            study_flags["macd"] = st.checkbox("MACD", value=study_flags.get("macd", False), key="tv_st_macd")
-            study_flags["bb"] = st.checkbox("Bollinger Bands", value=study_flags.get("bb", False), key="tv_st_bb")
-
-    is_wall_mode = chart_mode.startswith("🖼️")
-
-    # In Multi-Chart Wall mode: display ALL TradingView charts directly ABOVE the list!
-    if is_wall_mode:
-        render_tradingview_chart_wall(
-            df_view=df_sub,
-            cols_per_row=cols_per_row,
-            chart_height=chart_height,
-            interval=tv_interval,
-            study_flags=study_flags,
-            as_of_date=str(sp500_bm.get("as_of_date", "")),
-        )
-        st.markdown(f"##### 📋 **Layer 3 完整數據列表（共 {len(df_sub)} 檔）**")
-
-    # Synchronize row selection with the Layer 3 TradingView Chart Cockpit
+    # Synchronize row selection with the Layer 3 Single-Stock TradingView Chart Cockpit below
     t3_state = st.session_state.get("l3_df_widget")
     if t3_state and isinstance(t3_state, dict):
         cur_sel = t3_state.get("selection", {}).get("rows", [])
@@ -535,7 +453,7 @@ def render_layer3_tab_results_with_chart(
         styler_t3,
         key="l3_df_widget",
         use_container_width=True,
-        height=260 if is_wall_mode else 230,
+        height=230,
         hide_index=True,
         on_select="rerun",
         selection_mode="single-row",
@@ -561,17 +479,20 @@ def render_layer3_tab_results_with_chart(
         },
     )
 
-    if not is_wall_mode:
-        st.markdown("---")
-        # Render the Single-Stock Expanded TradingView Advanced Chart Cockpit right below the table
-        render_tradingview_cockpit(df_sub, interval=tv_interval, study_flags=study_flags)
+    st.markdown("---")
+    # Render the Single-Stock TradingView Advanced Chart Cockpit inside Layer 3
+    render_tradingview_cockpit(df_sub, key_prefix="l3", state_idx_key="active_row_idx")
 
 
 # =========================================================================
-# TAB 4: Layer 4 — Breakout Entry Triggers & Pivot Detection Results
+# TAB 4: Layer 4 — Breakout Entry Triggers + TradingView Multi-Chart Wall
 # =========================================================================
 def render_layer4_tab_results(df_scored: pd.DataFrame, summary_meta: Dict[str, Any], sp500_bm: Dict[str, Any]) -> None:
-    """Renders Layer 4 Actionable Breakout Entry Signals & Pivot Proximity results inside Tab 4."""
+    """
+    Renders Layer 4 Actionable Breakout Entry Signals & Pivot Proximity results inside Tab 4,
+    with the TradingView Multi-Chart Wall (2–3 charts/row, showing ALL stocks of the day)
+    placed directly above the Layer 4 table.
+    """
     if df_scored.empty:
         st.warning("No stocks available.")
         return
@@ -610,6 +531,102 @@ def render_layer4_tab_results(df_scored: pd.DataFrame, summary_meta: Dict[str, A
         st.info("ℹ️ No stocks match your Layer 4 Action Status filter. Try switching 'Action Status' to ALL or loosening Buy Zone / On-Deck sliders above.")
         return
 
+    # Chart Wall & Indicator Control Bar (ONLY in Layer 4 Tab)
+    if "tv_wall_studies" not in st.session_state:
+        st.session_state["tv_wall_studies"] = {
+            "sma10": True,
+            "ema21": True,
+            "sma50": True,
+            "sma150": True,
+            "sma200": True,
+            "rsi": False,
+            "macd": False,
+            "bb": False,
+        }
+    study_flags = st.session_state["tv_wall_studies"]
+
+    ctrl_c1, ctrl_c2, ctrl_c3, ctrl_c4, ctrl_c5 = st.columns([2.2, 1.0, 0.85, 0.9, 1.05])
+    with ctrl_c1:
+        chart_mode = st.radio(
+            "Layer 4 Chart Mode",
+            options=[
+                f"🖼️ 多圖表牆 (同頁顯示全部 {len(df_sub)} 檔)",
+                "📈 單股放大精看 + 新聞",
+            ],
+            horizontal=True,
+            key="l4_chart_display_mode",
+            label_visibility="collapsed",
+        )
+    with ctrl_c2:
+        cols_choice = st.radio(
+            "Charts Per Row",
+            options=["2 張/排", "3 張/排"],
+            horizontal=True,
+            key="l4_wall_cols_per_row",
+            label_visibility="collapsed",
+            disabled=not chart_mode.startswith("🖼️"),
+        )
+        cols_per_row = 3 if cols_choice.startswith("3") else 2
+    with ctrl_c3:
+        interval_lbl = st.selectbox(
+            "Chart Interval",
+            options=["日線 (D)", "週線 (W)"],
+            index=0,
+            key="l4_wall_interval",
+            label_visibility="collapsed",
+        )
+        tv_interval = "W" if "(W)" in interval_lbl else "D"
+    with ctrl_c4:
+        height_lbl = st.selectbox(
+            "Chart Height",
+            options=["高 340px", "高 380px", "高 440px"],
+            index=1,
+            key="l4_wall_height",
+            label_visibility="collapsed",
+            disabled=not chart_mode.startswith("🖼️"),
+        )
+        chart_height = int(height_lbl.replace("高 ", "").replace("px", ""))
+    with ctrl_c5:
+        with st.popover("⚙️ 內嵌圖表指標", use_container_width=True):
+            st.markdown("**TradingView 內嵌圖表指標設定**")
+            st.caption("同步套用至 Layer 4 多圖表牆與單股圖表（點各圖右上角 `BKCHO ↗` 可開您完整的私人客製版面）。")
+            study_flags["sma10"] = st.checkbox("SMA 10", value=study_flags.get("sma10", True), key="l4_tv_st_sma10")
+            study_flags["ema21"] = st.checkbox("EMA 21 (JLaw)", value=study_flags.get("ema21", True), key="l4_tv_st_ema21")
+            study_flags["sma50"] = st.checkbox("SMA 50", value=study_flags.get("sma50", True), key="l4_tv_st_sma50")
+            study_flags["sma150"] = st.checkbox("SMA 150 (Minervini)", value=study_flags.get("sma150", True), key="l4_tv_st_sma150")
+            study_flags["sma200"] = st.checkbox("SMA 200 (Minervini)", value=study_flags.get("sma200", True), key="l4_tv_st_sma200")
+            study_flags["rsi"] = st.checkbox("RSI (14)", value=study_flags.get("rsi", False), key="l4_tv_st_rsi")
+            study_flags["macd"] = st.checkbox("MACD", value=study_flags.get("macd", False), key="l4_tv_st_macd")
+            study_flags["bb"] = st.checkbox("Bollinger Bands", value=study_flags.get("bb", False), key="l4_tv_st_bb")
+
+    is_wall_mode = chart_mode.startswith("🖼️")
+
+    # In Multi-Chart Wall mode: display ALL Layer 4 TradingView charts directly ABOVE the list!
+    if is_wall_mode:
+        render_tradingview_chart_wall(
+            df_view=df_sub,
+            cols_per_row=cols_per_row,
+            chart_height=chart_height,
+            interval=tv_interval,
+            study_flags=study_flags,
+            as_of_date=str(sp500_bm.get("as_of_date", "")),
+        )
+        st.markdown(f"##### 📋 **Layer 4 完整突破訊號列表（共 {len(df_sub)} 檔）**")
+
+    # Synchronize row selection for Layer 4 table / single-stock mode
+    t4_state = st.session_state.get("l4_df_widget")
+    if t4_state and isinstance(t4_state, dict):
+        cur_sel4 = t4_state.get("selection", {}).get("rows", [])
+        if cur_sel4 and cur_sel4 != st.session_state.get("last_l4_sel", []):
+            st.session_state["last_l4_sel"] = cur_sel4
+            if 0 <= cur_sel4[0] < len(df_sub):
+                st.session_state["active_l4_row_idx"] = int(cur_sel4[0])
+
+    active_l4_idx = int(st.session_state.get("active_l4_row_idx", 0))
+    active_l4_idx = max(0, min(active_l4_idx, len(df_sub) - 1))
+    st.session_state["active_l4_row_idx"] = active_l4_idx
+    selected_l4_ticker = str(df_sub.iloc[active_l4_idx]["ticker"])
+
     cols = [
         c for c in [
             "ticker", "company_name", "action_status_badge", "pivot_price", "pivot_type",
@@ -617,11 +634,15 @@ def render_layer4_tab_results(df_scored: pd.DataFrame, summary_meta: Dict[str, A
             "last_contraction_pct", "vol_dryup_pct", "adr_20_pct", "composite_score", "rs_percentile", "tv_url"
         ] if c in df_sub.columns
     ]
+    styler_t4 = _style_table_with_active_row(df_sub, selected_l4_ticker if not is_wall_mode else "", cols)
     st.dataframe(
-        df_sub[cols],
+        styler_t4,
+        key="l4_df_widget",
         use_container_width=True,
-        height=440,
+        height=280 if is_wall_mode else 240,
         hide_index=True,
+        on_select="rerun",
+        selection_mode="single-row",
         column_config={
             "ticker": st.column_config.TextColumn(f"Symbol ({len(df_sub)})", width="small"),
             "company_name": st.column_config.TextColumn("Company", width="medium"),
@@ -641,6 +662,16 @@ def render_layer4_tab_results(df_scored: pd.DataFrame, summary_meta: Dict[str, A
             "tv_url": st.column_config.LinkColumn("BKCHO Chart", display_text="Open in TV ↗"),
         },
     )
+
+    if not is_wall_mode:
+        st.markdown("---")
+        render_tradingview_cockpit(
+            df_sub,
+            interval=tv_interval,
+            study_flags=study_flags,
+            key_prefix="l4",
+            state_idx_key="active_l4_row_idx",
+        )
 
 
 # =========================================================================

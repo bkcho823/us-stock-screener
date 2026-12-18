@@ -339,7 +339,7 @@ def render_tradingview_chart_wall(
     <body>
       <div class="wall-topbar">
         <div class="wall-count-badge">
-          📊 當日{date_tag}本頁共 <strong>{total_stocks}</strong> 檔 VCP 候選股 · 每排 {cols_per_row} 張 · 同頁顯示全部 {total_stocks} 張 TradingView 圖表
+          📊 當日{date_tag}本頁共 <strong>{total_stocks}</strong> 檔候選股 · 每排 {cols_per_row} 張 · 同頁顯示全部 {total_stocks} 張 TradingView 圖表
         </div>
         <div class="wall-load-status" id="wall-load-status">
           已載入 0 / {total_stocks} 張（往下滾動即時自動載入）
@@ -529,12 +529,14 @@ def render_tradingview_cockpit(
     df_view: pd.DataFrame,
     interval: str = "D",
     study_flags: Dict[str, bool] | None = None,
+    key_prefix: str = "l3",
+    state_idx_key: str = "active_row_idx",
 ) -> None:
     """Renders the active stock navigation header, keyboard shortcuts, and embedded TradingView widget."""
     if df_view is None or df_view.empty:
         return
 
-    active_idx = int(st.session_state.get("active_row_idx", 0))
+    active_idx = int(st.session_state.get(state_idx_key, 0))
     active_idx = max(0, min(active_idx, len(df_view) - 1))
     active_layout_id = st.session_state.get("tv_layout_id", "")
 
@@ -562,25 +564,27 @@ def render_tradingview_cockpit(
     with nav_prev_col:
         if st.button(
             "◀ Prev (PgUp)",
+            key=f"{key_prefix}_prev_btn",
             disabled=(active_idx <= 0),
             use_container_width=True,
             help="Shortcut: Press PageUp key",
         ):
-            st.session_state["active_row_idx"] = max(0, active_idx - 1)
+            st.session_state[state_idx_key] = max(0, active_idx - 1)
             st.rerun()
     with nav_next_col:
         if st.button(
             "Next ▶ (PgDn/Space)",
+            key=f"{key_prefix}_next_btn",
             disabled=(active_idx >= len(df_view) - 1),
             use_container_width=True,
             help="Shortcut: Press PageDown or Spacebar",
         ):
-            st.session_state["active_row_idx"] = min(len(df_view) - 1, active_idx + 1)
+            st.session_state[state_idx_key] = min(len(df_view) - 1, active_idx + 1)
             st.rerun()
     with news_col:
         with st.popover(f"📰 {sel_ticker} News", use_container_width=True):
             st.markdown(f"**📰 Latest Headlines & Catalyst Check ({sel_ticker})**")
-            if st.button(f"🔍 Scan Live {sel_ticker} News", key=f"btn_news_{sel_ticker}", use_container_width=True):
+            if st.button(f"🔍 Scan Live {sel_ticker} News", key=f"{key_prefix}_btn_news_{sel_ticker}", use_container_width=True):
                 st.session_state[f"news_cache_{sel_ticker}"] = fetch_stock_news_catalyst(sel_ticker)
             nc = st.session_state.get(f"news_cache_{sel_ticker}")
             if nc:

@@ -82,7 +82,7 @@ def main() -> None:
             f"📈 Layer 1: Trend (11 Rules) [{l1_cnt}]",
             f"🏆 Layer 2: Industry & CAN SLIM [{l2_cnt}]",
             f"🎯 Layer 3: VCP & TradingView Chart [{l3_cnt}]",
-            f"⚡ Layer 4: Entry Triggers [{l4_cnt}]",
+            f"⚡ Layer 4: Entry Triggers & Chart Wall [{l4_cnt}]",
             f"🛡️ Layer 5: Risk & Position Sizing [{l5_cnt}]",
         ]
     )
