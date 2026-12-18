@@ -25,7 +25,10 @@ from src.ui.watchlist_grid import (
     render_layer4_tab_results,
     render_layer5_tab_results,
 )
-from src.ui.tradingview_cockpit import render_tradingview_cockpit
+from src.ui.tradingview_cockpit import (
+    render_tradingview_chart_wall,
+    render_tradingview_cockpit,
+)
 
 __all__ = [
     "apply_custom_theme",
@@ -47,5 +50,6 @@ __all__ = [
     "render_layer3_tab_results_with_chart",
     "render_layer4_tab_results",
     "render_layer5_tab_results",
+    "render_tradingview_chart_wall",
     "render_tradingview_cockpit",
 ]
