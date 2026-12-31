@@ -11,12 +11,16 @@ Renders dedicated, self-contained result tables for each screening layer tab:
 
 from __future__ import annotations
 
-from typing import Dict, Any, List
+from typing import Dict, Any, List, Optional
 
 import pandas as pd
 import streamlit as st
 
 from src.config import build_tv_chart_url
+from src.infrastructure.gsheet_webhook import (
+    is_gsheet_webhook_configured,
+    sync_scored_df_to_gsheet,
+)
 from src.ui.tradingview_cockpit import (
     render_tradingview_chart_wall,
     render_tradingview_cockpit,
@@ -69,10 +73,16 @@ def _render_common_search_and_sector_bar(
     key_prefix: str,
     csv_filename: str,
     extra_left_col_ratio: float = 2.4,
+    gsheet_sync_context: Optional[Dict[str, Any]] = None,
 ):
-    """Renders Sector filter, Symbol search, and CSV export toolbar for a layer tab."""
+    """Renders Sector filter, Symbol search, optional Google Sheet sync button, and CSV export toolbar."""
     all_sectors = sorted(df_source["sector"].dropna().unique().tolist()) if "sector" in df_source.columns else []
-    c1, c2, c3 = st.columns([extra_left_col_ratio, 1.4, 0.8])
+    if gsheet_sync_context is not None:
+        c1, c2, c_gs, c3 = st.columns([1.95, 1.25, 1.05, 0.75])
+    else:
+        c1, c2, c3 = st.columns([extra_left_col_ratio, 1.4, 0.8])
+        c_gs = None
+
     with c1:
         selected_sectors = st.multiselect(
             "Filter by Sector",
@@ -99,6 +109,33 @@ def _render_common_search_and_sector_bar(
             | df_sub.get("company_name", pd.Series("", index=df_sub.index)).fillna("").astype(str).str.lower().str.contains(q)
         ]
     df_sub = _attach_tv_urls(df_sub.reset_index(drop=True))
+
+    if c_gs is not None and gsheet_sync_context is not None:
+        with c_gs:
+            if st.button(
+                "📤 Sync to Google Sheet",
+                use_container_width=True,
+                key=f"{key_prefix}_gsheet_sync_btn",
+                help="直接以當前已載入市場快照將 Layer 4 候選股（TRIGGERED / BUY_ZONE / ON_DECK）寫入 Google Sheets（同 as_of_date 自動去重覆寫）",
+            ):
+                if not is_gsheet_webhook_configured():
+                    st.toast("⚠️ 尚未設定 GSHEET_WEBHOOK_URL（請於環境變數或 Streamlit Secrets 設定）", icon="⚠️")
+                else:
+                    try:
+                        with st.spinner("推送 Layer 4 候選股至 Google Sheets..."):
+                            gs_res = sync_scored_df_to_gsheet(
+                                df_scored=gsheet_sync_context["df_scored"],
+                                sp500_bm=gsheet_sync_context.get("sp500_bm"),
+                                tv_layout_id=st.session_state.get("tv_layout_id", ""),
+                            )
+                        st.toast(
+                            f"✅ 已同步至 Google Sheet ({gs_res['sheet_name']})："
+                            f"{gs_res['as_of_date']} 寫入 {gs_res['appended_count']} 筆 "
+                            f"(移除舊同日紀錄 {gs_res['removed_count']} 筆)",
+                            icon="📤",
+                        )
+                    except Exception as exc:
+                        st.toast(f"⚠️ Google Sheets 同步失敗：{exc}", icon="⚠️")
 
     with c3:
         csv_bytes = df_sub.to_csv(index=False).encode("utf-8")
@@ -525,6 +562,7 @@ def render_layer4_tab_results(df_scored: pd.DataFrame, summary_meta: Dict[str, A
         df_l4,
         key_prefix="tab_l4",
         csv_filename=f"layer4_entry_signals_{sp500_bm.get('as_of_date', 'eod')}.csv",
+        gsheet_sync_context={"df_scored": df_scored, "sp500_bm": sp500_bm},
     )
 
     if df_sub.empty:

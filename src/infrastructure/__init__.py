@@ -27,6 +27,16 @@ from src.infrastructure.user_prefs_repo import (
     load_tv_layout_id,
     save_tv_layout_id,
 )
+from src.infrastructure.gsheet_webhook import (
+    LAYER4_SHEET_NAME,
+    LAYER4_LOG_COLUMNS,
+    get_gsheet_webhook_credentials,
+    is_gsheet_webhook_configured,
+    build_layer4_daily_log_df,
+    push_layer4_log_to_gsheet,
+    sync_scored_df_to_gsheet,
+    sync_default_strategy_to_gsheet,
+)
 
 __all__ = [
     "get_supabase_credentials",
@@ -48,4 +58,12 @@ __all__ = [
     "log_screening_run",
     "load_tv_layout_id",
     "save_tv_layout_id",
+    "LAYER4_SHEET_NAME",
+    "LAYER4_LOG_COLUMNS",
+    "get_gsheet_webhook_credentials",
+    "is_gsheet_webhook_configured",
+    "build_layer4_daily_log_df",
+    "push_layer4_log_to_gsheet",
+    "sync_scored_df_to_gsheet",
+    "sync_default_strategy_to_gsheet",
 ]

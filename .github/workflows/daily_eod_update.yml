@@ -1,4 +1,4 @@
-name: Daily EOD US Stock Screener Data Update (Supabase Cloud DB)
+name: Daily EOD US Stock Screener Data Update (Supabase + Google Sheets)
 
 on:
   schedule:
@@ -25,9 +25,11 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
-      - name: Fetch EOD US Universe & Push Directly to Supabase Online DB
+      - name: Fetch EOD US Universe, Push to Supabase & Sync Layer 4 to Google Sheets
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_KEY: ${{ secrets.SUPABASE_KEY }}
+          GSHEET_WEBHOOK_URL: ${{ secrets.GSHEET_WEBHOOK_URL }}
+          GSHEET_WEBHOOK_TOKEN: ${{ secrets.GSHEET_WEBHOOK_TOKEN }}
         run: |
           python -m src.providers.eod_sync_service

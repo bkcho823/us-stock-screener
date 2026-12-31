@@ -61,6 +61,11 @@ def refresh_daily_market_data(
 
 
 if __name__ == "__main__":
+    from src.infrastructure.gsheet_webhook import (
+        is_gsheet_webhook_configured,
+        sync_default_strategy_to_gsheet,
+    )
+
     print("Running EOD Market Data Sync Service...")
     t0 = time.time()
     df_out, bm_out = refresh_daily_market_data(
@@ -74,3 +79,19 @@ if __name__ == "__main__":
         f"S&P 500 Benchmark ({bm_out['symbol']}): "
         f"1M = {bm_out['perf_1m_pct']:+.2f}%, 6M = {bm_out['perf_6m_pct']:+.2f}%"
     )
+
+    if is_gsheet_webhook_configured():
+        print(
+            f"[GSheet] Pushing default Bryan's Full Setup Layer 4 candidates "
+            f"(as_of_date={bm_out.get('as_of_date', 'N/A')}) to Google Sheets..."
+        )
+        gs_res = sync_default_strategy_to_gsheet(df_universe=df_out, sp500_bm=bm_out)
+        print(
+            f"[GSheet] Sync complete -> sheet='{gs_res['sheet_name']}', "
+            f"as_of_date={gs_res['as_of_date']}, removed={gs_res['removed_count']}, "
+            f"appended={gs_res['appended_count']}, total_rows={gs_res.get('total_rows')}"
+        )
+    else:
+        print(
+            "[GSheet] Skipping Google Sheets sync (GSHEET_WEBHOOK_URL is not configured)."
+        )

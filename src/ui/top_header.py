@@ -11,10 +11,12 @@ import streamlit as st
 
 from src.config import extract_tv_layout_id
 from src.infrastructure import (
+    is_gsheet_webhook_configured,
     is_supabase_configured,
     load_all_presets,
     save_custom_preset,
     save_tv_layout_id,
+    sync_default_strategy_to_gsheet,
 )
 from src.providers.eod_sync_service import refresh_daily_market_data
 from src.ui.state_manager import apply_preset_to_state
@@ -22,6 +24,10 @@ from src.ui.state_manager import apply_preset_to_state
 
 def render_top_header(sp500_bm: Dict[str, Any]) -> None:
     """Renders Top Bar Row 1: Title, Preset Selector, Save Preset, BKCHO Chart Setup, and Refresh."""
+    pending_toast = st.session_state.pop("_pending_gsheet_toast", None)
+    if isinstance(pending_toast, dict) and pending_toast.get("msg"):
+        st.toast(pending_toast["msg"], icon=pending_toast.get("icon", "📤"))
+
     presets = load_all_presets()
     preset_names = list(presets.keys())
     l0 = st.session_state["layer0_cfg"]
@@ -131,5 +137,27 @@ def render_top_header(sp500_bm: Dict[str, Any]) -> None:
             )
             st.session_state["cached_df_universe"] = df_universe
             st.session_state["cached_sp500_bm"] = new_bm
+
+            if is_gsheet_webhook_configured():
+                prog.progress(98, text="Syncing Layer 4 daily log to Google Sheets...")
+                try:
+                    gs_res = sync_default_strategy_to_gsheet(
+                        df_universe=df_universe,
+                        sp500_bm=new_bm,
+                        tv_layout_id=st.session_state.get("tv_layout_id", ""),
+                    )
+                    st.session_state["_pending_gsheet_toast"] = {
+                        "msg": (
+                            f"Google Sheets 已同步：{gs_res['as_of_date']} 共寫入 "
+                            f"{gs_res['appended_count']} 檔 Layer 4 候選股"
+                        ),
+                        "icon": "✅",
+                    }
+                except Exception as exc:
+                    st.session_state["_pending_gsheet_toast"] = {
+                        "msg": f"Google Sheets 同步失敗：{exc}",
+                        "icon": "⚠️",
+                    }
+
             prog.empty()
             st.rerun()

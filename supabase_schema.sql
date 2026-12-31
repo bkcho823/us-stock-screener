@@ -27,7 +27,7 @@ CREATE TABLE IF NOT EXISTS public.screener_run_history (
     payload JSONB NOT NULL
 );
 
--- Enable access for your API key
-ALTER TABLE public.screener_kv_store DISABLE ROW LEVEL SECURITY;
-ALTER TABLE public.screener_presets DISABLE ROW LEVEL SECURITY;
-ALTER TABLE public.screener_run_history DISABLE ROW LEVEL SECURITY;
+-- Enable Row Level Security (RLS) on all tables (accessed securely via backend sb_secret_... key)
+ALTER TABLE public.screener_kv_store ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.screener_presets ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.screener_run_history ENABLE ROW LEVEL SECURITY;
