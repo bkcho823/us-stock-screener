@@ -8,9 +8,12 @@ from __future__ import annotations
 
 import os
 import re
+from pathlib import Path
 from urllib.parse import urlparse
 from typing import Dict, Any, List, Optional
 import requests
+
+_PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 
 def _normalize_supabase_url(raw_url: str) -> str:
@@ -45,10 +48,24 @@ def get_supabase_credentials() -> tuple[str, str]:
     """
     Retrieves SUPABASE_URL and SUPABASE_KEY from:
     1. Environment variables (used by GitHub Actions or local .env)
-    2. Streamlit secrets (st.secrets, used by Streamlit Community Cloud)
+    2. Local `.streamlit/secrets.toml` via `tomllib` (fast, CWD-independent for CLI & scheduled tasks)
+    3. Streamlit secrets (`st.secrets`, used by Streamlit Community Cloud)
     """
     raw_url = os.environ.get("SUPABASE_URL", "").strip()
     key = os.environ.get("SUPABASE_KEY", "").strip().strip('"').strip("'")
+
+    if not raw_url or not key:
+        secrets_path = _PROJECT_ROOT / ".streamlit" / "secrets.toml"
+        if secrets_path.is_file():
+            try:
+                import tomllib
+                data = tomllib.loads(secrets_path.read_text(encoding="utf-8-sig"))
+                if not raw_url and "SUPABASE_URL" in data:
+                    raw_url = str(data["SUPABASE_URL"]).strip()
+                if not key and "SUPABASE_KEY" in data:
+                    key = str(data["SUPABASE_KEY"]).strip().strip('"').strip("'")
+            except Exception:
+                pass
 
     if not raw_url or not key:
         try:

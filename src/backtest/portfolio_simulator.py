@@ -394,6 +394,7 @@ def run_walk_forward_simulation(
     max_chase_above_pivot_pct: float = 5.0,
     slippage_bps: float = 10.0,            # 0.10% slippage per leg
     require_spy_above_ema21: bool = False, # Optional Senior Trader Market Regime gate
+    use_composite_breadth_regime: bool = False, # Multi-Index (SPY/QQQ/IWM) + Leading Industry Breadth gate
     allow_buy_zone_in_mode_b: bool = False,
 ) -> Dict[str, Any]:
     """
@@ -538,7 +539,17 @@ def run_walk_forward_simulation(
         prev_pack = daily_screens.get(prev_date) if prev_date else None
         prev_sp500 = sp500_lookup.get(prev_date, {}) if prev_date else {}
         regime_ok = True
-        if require_spy_above_ema21 and prev_sp500:
+        regime_risk_scale = 1.0
+        if use_composite_breadth_regime and prev_pack is not None:
+            from src.layers.market_regime import evaluate_composite_market_regime
+            comp_reg = evaluate_composite_market_regime(
+                prev_sp500,
+                df_l2=prev_pack["df_scored"],
+                df_l3=prev_pack["df_scored"],
+            )
+            regime_risk_scale = float(comp_reg.get("exposure_multiplier", 1.0))
+            regime_ok = regime_risk_scale > 0.0
+        elif require_spy_above_ema21 and prev_sp500:
             regime_ok = bool(prev_sp500.get("above_ema21", True))
         elif prev_sp500:
             # Expert Panel Market Situation / Macro Shock Guard (Q2 & Q4):
@@ -611,8 +622,8 @@ def run_walk_forward_simulation(
                 if (risk_ps / entry_px) * 100.0 > max_stop_loss_pct + 0.25:
                     continue
 
-                max_dollar_risk = current_equity * (risk_pct_per_trade / 100.0)
-                max_cap_alloc = min(cash, current_equity * (max_alloc_pct / 100.0))
+                max_dollar_risk = current_equity * ((risk_pct_per_trade * regime_risk_scale) / 100.0)
+                max_cap_alloc = min(cash, current_equity * ((max_alloc_pct * regime_risk_scale) / 100.0))
                 if max_cap_alloc < entry_px:
                     continue
 

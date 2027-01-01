@@ -78,12 +78,12 @@ def main() -> None:
     # 2. Load market snapshot & Multi-Index benchmark (Session RAM -> Supabase DB -> Live Fetch)
     df_universe, sp500_bm = ensure_market_data_loaded()
 
-    # 3. Render Top Bar (Title, Regime Traffic Light, Preset Selector, Save Preset, BKCHO Chart URL, Refresh)
-    render_top_header(sp500_bm)
-
-    # 4. Initial pipeline pass (<15ms) to populate live tab badge counts
+    # 3. Initial pipeline pass (<15ms) to populate tab counts & Leading Industry Breadth
     result = _execute_pipeline(df_universe, sp500_bm)
     meta = result.summary_meta
+
+    # 4. Render Top Bar (Title, Multi-Index + Industry Regime Traffic Light, Preset Selector, Refresh)
+    render_top_header(sp500_bm, composite_regime=meta.get("composite_regime"))
     l0_cnt = meta.get("layer0_count", len(result.df_l0))
     l1_cnt = meta.get("qualified_count", 0)
     l2_cnt = meta.get("l2_qualified_count", l1_cnt)

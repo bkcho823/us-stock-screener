@@ -102,26 +102,6 @@ def fetch_sp500_benchmark() -> Dict[str, Any]:
         except Exception:
             pass
 
-    # Classify JLaw Market Regime Traffic Light
-    c_val = float(result["last_close"])
-    e21_val = float(result["ema_21"])
-    s50_val = float(result["sma_50"])
-    is_rising = bool(result["ema_21_rising"])
-
-    if c_val > 0 and e21_val > 0:
-        if c_val >= e21_val and (e21_val >= s50_val or is_rising):
-            result["market_regime"] = "GREEN_POWER_TREND"
-            result["regime_badge"] = f"🟢 POWER TREND ({result['symbol']} > 21EMA · {result['dist_to_ema21_pct']:+.1f}%)"
-            result["recommended_exposure_str"] = "Full Offense (1.0%–2.0% Risk · 75%–100%+ Invested)"
-        elif c_val >= s50_val or c_val >= e21_val * 0.99:
-            result["market_regime"] = "YELLOW_PULLBACK"
-            result["regime_badge"] = f"🟡 PULLBACK / DIGESTION ({result['symbol']} testing 21EMA/50SMA)"
-            result["recommended_exposure_str"] = "Selective Pilots (0.5% Risk · 25%–50% Invested)"
-        else:
-            result["market_regime"] = "RED_DEFENSIVE"
-            result["regime_badge"] = f"🔴 DEFENSIVE / CHOP ({result['symbol']} < 21EMA & 50SMA)"
-            result["recommended_exposure_str"] = "Capital Preservation (0.25% Pilot or Cash)"
-
     # Q4 Expert Upgrade: Also fetch QQQ (Nasdaq 100) and IWM (Russell 2000) for Multi-Index Breadth & Benchmark Selection
     benchmarks_map: Dict[str, Dict[str, Any]] = {
         "SPY": {
@@ -176,11 +156,21 @@ def fetch_sp500_benchmark() -> Dict[str, Any]:
             "ema_21": result["ema_21"],
             "sma_50": result["sma_50"],
             "dist_to_ema21_pct": result["dist_to_ema21_pct"],
-            "above_ema21": all(v.get("above_ema21", True) for v in benchmarks_map.values()),
+            "above_ema21": sum(1 for v in benchmarks_map.values() if v.get("above_ema21", True)) >= 2,
             "perf_1m_pct": round(float(np.mean(all_1m)), 2),
             "perf_6m_pct": round(float(np.mean(all_6m)), 2),
         }
     result["benchmarks"] = benchmarks_map
+
+    # Classify Multi-Index Market Regime Traffic Light (SPY + QQQ + IWM Breadth)
+    from src.layers.market_regime import evaluate_composite_market_regime
+
+    comp_reg = evaluate_composite_market_regime(result)
+    result["market_regime"] = comp_reg["market_regime"]
+    result["regime_badge"] = comp_reg["regime_badge"]
+    result["recommended_exposure_str"] = comp_reg["recommended_exposure_str"]
+    result["index_breadth_count"] = comp_reg["index_breadth_count"]
+    result["index_breadth_total"] = comp_reg["index_breadth_total"]
 
     save_sp500_benchmark(result)
     return result

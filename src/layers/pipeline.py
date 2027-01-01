@@ -22,6 +22,7 @@ from src.layers.layer2_sector import evaluate_layer2_momentum_and_sector
 from src.layers.layer3_vcp import evaluate_layer3_vcp_and_structure
 from src.layers.layer4_entry import evaluate_layer4_entry_signals
 from src.layers.layer5_risk import evaluate_layer5_position_sizing
+from src.layers.market_regime import evaluate_composite_market_regime
 
 
 def run_screening_pipeline(
@@ -66,6 +67,10 @@ def run_screening_pipeline(
 
     # Step 6: Layer 5 — Risk Management & Position Sizing Calculator
     df_final, l5_meta = evaluate_layer5_position_sizing(df_l4, layer5_cfg)
+
+    # Step 7: Composite Multi-Index (SPY/QQQ/IWM) + Leading Industry Breadth Regime
+    composite_regime = evaluate_composite_market_regime(sp500_bm, df_l2=df_l2, df_l3=df_l3)
+    summary_meta["composite_regime"] = composite_regime
 
     # Merge metadata for easy UI consumption
     summary_meta["l2_meta"] = l2_meta
